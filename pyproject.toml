@@ -1,0 +1,18 @@
+[project]
+name = "persistent-browser-auth-profile-skill"
+version = "1.0.0"
+description = "Hermes Skill helper for persistent site-isolated Chrome auth profiles"
+requires-python = ">=3.11"
+dependencies = [
+  "tldextract>=5.3,<6",
+  "websocket-client>=1.8,<2",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8,<10",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

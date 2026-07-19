@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+uv.lock
+.omc/
+.hermes/
+.claude/
+*.cookies.txt
+*.cookie.txt
+*.tmp
+DevToolsActivePort
+AuthProfiles/

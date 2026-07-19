@@ -1,0 +1,68 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Unit tests
+        run: uv run --python ${{ matrix.python-version }} --with 'pytest>=8,<10' pytest -q
+      - name: Syntax
+        run: uv run --python ${{ matrix.python-version }} python -m py_compile scripts/persistent_site_auth_profile.py
+      - name: Whitespace
+        run: git diff --check
+      - name: Skill and secret-safety checks
+        run: |
+          python - <<'PY'
+          import pathlib
+          import re
+
+          skill = pathlib.Path("SKILL.md").read_text(encoding="utf-8")
+          assert skill.startswith("---\n")
+          end = skill.find("\n---\n", 4)
+          assert end > 0 and skill[end + 5:].strip()
+          frontmatter = skill[4:end]
+          name = re.search(r"^name:\s*(.+)$", frontmatter, re.M).group(1).strip()
+          description = re.search(r'^description:\s*["\']?(.*?)["\']?$', frontmatter, re.M).group(1)
+          assert name == "persistent-browser-auth-profile"
+          assert description.startswith("Use when ")
+          assert len(description) <= 1024
+
+          forbidden = (
+              "gh" + "p_",
+              "authorization:" + " bearer",
+              "sessdata" + "=",
+          )
+          credential_patterns = (
+              re.compile(r"(?i)(?:password|secret|token|authorization)\s*[:=]\s*['\"][^'\"\n]{8,}['\"]"),
+              re.compile(r"(?i)\bakia[a-z0-9]{16}\b"),
+              re.compile(r"(?i)-----begin [a-z ]+private key-----"),
+          )
+          for path in pathlib.Path(".").rglob("*"):
+              if (
+                  not path.is_file()
+                  or any(part in {".git", ".venv", ".omc", ".pytest_cache", "__pycache__"}
+                         for part in path.parts)
+              ):
+                  continue
+              text = path.read_text(encoding="utf-8", errors="ignore").lower()
+              for marker in forbidden:
+                  assert marker not in text, f"forbidden marker {marker!r} in {path}"
+              for pattern in credential_patterns:
+                  assert not pattern.search(text), f"credential-like content in {path}"
+          helper = pathlib.Path("scripts/persistent_site_auth_profile.py").read_text(
+              encoding="utf-8").lower()
+          assert "remote-allow-origins" not in helper
+          PY
